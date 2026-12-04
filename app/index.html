@@ -237,6 +237,19 @@
   .backup-status{font-size:11.5px;color:var(--gray);margin-top:8px;min-height:15px;line-height:1.4}
   .backup-status.ok{color:var(--green)}
   .backup-status.err{color:var(--pink)}
+
+  /* quick round */
+  .round-prog{font-size:12px;font-weight:700;color:var(--gray);letter-spacing:.04em;margin-bottom:10px}
+  .round-ask{font-size:12px;font-weight:700;color:var(--pink);text-transform:uppercase;letter-spacing:.04em}
+  .round-prompt{background:var(--panel);border-radius:14px;padding:18px 16px;margin-bottom:14px}
+  .round-en{font-size:18px;font-weight:700;line-height:1.4;margin-top:4px}
+  .round-hint{font-size:12.5px;color:var(--gray);margin-top:6px}
+  .bigplay:disabled{background:#9CA3AF;cursor:default}
+  .graderow{display:flex;gap:10px;margin-top:4px}
+  .graderow .chip{flex:1;padding:13px;font-size:14px}
+  .chip.good{background:var(--green-soft);border-color:#86EFAC;color:#15803D}
+  .chip.bad{background:#FDF2F8;border-color:#F9A8D4;color:#9D174D}
+  .round-score{font-size:40px;font-weight:800;color:var(--blue);letter-spacing:-.02em}
 </style>
 </head>
 <body>
@@ -299,6 +312,13 @@
   <h2>Dictionary</h2>
   <div class="sub">Toyama dialect & reaction words · tap to hear</div>
   <div id="wordsBox"></div>
+</div>
+
+<div class="screen" id="roundScreen">
+  <button class="crumb" id="roundBack">← Back</button>
+  <h2>Quick round</h2>
+  <div class="sub" id="roundSub"></div>
+  <div id="roundBox"></div>
 </div>
 
 <div class="screen" id="progressScreen">
@@ -714,6 +734,16 @@ function renderHome(){
   w.onclick=openWords;
   box.appendChild(w);
 
+  const q=document.createElement('div');
+  q.className='card';
+  q.innerHTML=`<div class="card-kanji" style="background:var(--pink)">速</div>
+    <div class="card-body">
+      <div class="card-title">Quick round</div>
+      <div class="card-meta">${ROUND_SIZE} random questions · answer out loud</div>
+    </div>`;
+  q.onclick=()=>startRound(null);
+  box.appendChild(q);
+
   const p=document.createElement('div');
   p.className='card';
   p.innerHTML=`<div class="card-kanji" style="background:var(--blue)">進</div>
@@ -733,6 +763,14 @@ function openCat(i){
   document.getElementById('catSub').textContent=c.sub;
   const box=document.getElementById('dcards');
   box.innerHTML='';
+  if(buildCards(i).length){
+    const q=document.createElement('div');
+    q.className='card';
+    q.innerHTML=`<div class="card-body"><div class="card-title">⚡ Quick round</div>
+        <div class="card-meta">${ROUND_SIZE} random questions from this category · answer out loud</div></div>`;
+    q.onclick=()=>startRound(i);
+    box.appendChild(q);
+  }
   c.dialogs.forEach((d,j)=>{
     const isDone=done.has(key(i,j));
     const el=document.createElement('div');
@@ -1104,6 +1142,157 @@ function renderProgress(){
   document.getElementById('statStreak').textContent=currentStreak();
   document.getElementById('statBest').textContent=bestSecs?fmtHours(bestSecs):'—';
 }
+
+// ================= QUICK ROUND =================
+// Retrieval, not repetition: the user must try to answer before the reference
+// is available. Hearing the answer ~3 s after trying to produce it is what made
+// recall stick in the studies this follows (see docs/ROADMAP.md, Stage 2).
+const ROUND_SIZE=5, REVEAL_DELAY=3;
+let round=null, roundTimer=null;
+
+function isQuestion(jp){
+  const t=plain(jp).trim();
+  return /[？?]$/.test(t)||/か[。．]?$/.test(t);
+}
+
+// Cards come from the effective dataset, so the owner's own edits count too.
+// answer: his line straight before mine — hear him, answer.
+// ask:    my question with no line of his to answer — the English says what to ask.
+function buildCards(catIdx){
+  const cards=[], seen=new Set();
+  const cats=catIdx===null?DATA.map((_,i)=>i):[catIdx];
+  cats.forEach(ci=>DATA[ci].dialogs.forEach(d=>{
+    d.lines.forEach((l,i)=>{
+      if(l[0]!=='me')return;
+      const prev=d.lines[i-1];
+      const kind=prev&&prev[0]==='he'?'answer':(isQuestion(l[1])?'ask':null);
+      if(!kind)return;
+      // The same exchange recurs across dialogues (いえいえ、まだまだです) —
+      // one card per distinct prompt/answer pair.
+      const id=(kind==='answer'?plain(prev[1]):'')+'→'+plain(l[1]);
+      if(seen.has(id))return;
+      seen.add(id);
+      cards.push({kind,prompt:kind==='answer'?prev:null,target:l,user:d._user,dlg:d.title});
+    });
+  }));
+  return cards;
+}
+
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function clearRoundTimer(){if(roundTimer){clearInterval(roundTimer);roundTimer=null;}}
+
+function startRound(catIdx){
+  stopAll();
+  clearRoundTimer();
+  const pool=shuffle(buildCards(catIdx));
+  round={catIdx,cards:pool.slice(0,ROUND_SIZE),i:0,missed:[],knew:0};
+  document.getElementById('roundSub').textContent=
+    (catIdx===null?'All categories':DATA[catIdx].title)+' · listen, answer out loud, then check';
+  show('roundScreen');
+  renderCard();
+}
+
+function leaveRound(){
+  clearRoundTimer();
+  stopAll();
+  const c=round?round.catIdx:null;
+  round=null;
+  if(c===null)goHome();else openCat(c);
+}
+
+function lineHtml(l,user){
+  const [who,jp,ro,en]=l;
+  return `<div class="lineRow${who==='me'?' mine':''}" data-jp="${esc(plain(jp))}">
+      <div class="who ${who}">${who==='me'?'私':'彼'}</div>
+      <div class="lineBody">
+        <div class="jp">${fmt(jp,user)}</div>
+        ${ro?`<div class="romaji">${fmt(ro,user)}</div>`:''}
+        ${en?`<div class="ru">${fmt(en,user)}</div>`:''}
+      </div>
+    </div>`;
+}
+
+// Every speak() here runs inside a tap handler's call chain — iOS refuses
+// speech that is not started by a user gesture.
+function renderCard(){
+  clearRoundTimer();
+  const box=document.getElementById('roundBox');
+  if(!round.cards.length){
+    box.innerHTML='<div class="hintbox recall-hint" style="display:block">No question-and-answer pairs here yet.</div>';
+    return;
+  }
+  if(round.i>=round.cards.length){finishRound();return;}
+  const c=round.cards[round.i];
+  const prog=`<div class="round-prog">CARD ${round.i+1} / ${round.cards.length}</div>`;
+  const prompt=c.kind==='answer'
+    ?`<div class="round-prompt"><div class="round-ask">Listen and answer</div>
+        <div class="round-hint">彼 says something — reply out loud before you check.</div></div>
+      <button class="chip" id="rReplay">🔊 Hear it again</button>`
+    :`<div class="round-prompt"><div class="round-ask">Ask in Japanese</div>
+        <div class="round-en">${fmt(c.target[3],c.user)}</div>
+        <div class="round-hint">Say it out loud before you check.</div></div>`;
+  box.innerHTML=prog+prompt+
+    `<button class="bigplay" id="rReveal" disabled style="margin-top:12px">Show answer</button>
+     <div id="rAnswer"></div>`;
+  const reveal=document.getElementById('rReveal');
+  let left=REVEAL_DELAY, counting=false;
+  const tick=()=>{
+    if(left<=0){clearRoundTimer();reveal.disabled=false;reveal.textContent='Show answer';return;}
+    reveal.textContent=`Show answer (${left})`;left--;
+  };
+  // The countdown starts once the question has been heard, not while it plays.
+  // speak() also fires its callback when speech is cancelled (leaving, next
+  // card), so a late call must not start a timer for a card no longer shown.
+  const alive=()=>round&&round.cards[round.i]===c&&reveal.isConnected;
+  const startCount=()=>{
+    if(counting||!alive())return;
+    counting=true;tick();roundTimer=setInterval(tick,1000);
+  };
+  reveal.onclick=revealCard;
+  if(c.kind==='answer'){
+    const say=()=>speak(plain(c.prompt[1]),startCount);
+    document.getElementById('rReplay').onclick=say;
+    say();
+    // onend is unreliable on some iOS versions — never leave the button locked.
+    setTimeout(startCount,Math.max(2500,plain(c.prompt[1]).length*250));
+  }else startCount();
+}
+
+function revealCard(){
+  clearRoundTimer();
+  const c=round.cards[round.i];
+  document.getElementById('rReveal').style.display='none';
+  const a=document.getElementById('rAnswer');
+  a.innerHTML=(c.kind==='answer'?lineHtml(c.prompt,c.user):'')+lineHtml(c.target,c.user)+
+    `<div class="graderow"><button class="chip bad" id="rBad">✗ Didn't</button>
+     <button class="chip good" id="rGood">✓ Knew it</button></div>`;
+  a.querySelectorAll('.lineRow').forEach(r=>{r.onclick=()=>speak(r.dataset.jp);});
+  speak(plain(c.target[1]));
+  document.getElementById('rGood').onclick=()=>{round.knew++;round.i++;stopAll();renderCard();};
+  document.getElementById('rBad').onclick=()=>{round.missed.push(c);round.i++;stopAll();renderCard();};
+}
+
+function finishRound(){
+  const box=document.getElementById('roundBox');
+  const n=round.cards.length;
+  box.innerHTML=`<div class="round-prompt" style="text-align:center">
+      <div class="round-score">${round.knew} / ${n}</div>
+      <div class="round-hint">${round.missed.length?'Say these out loud a few times — tap to hear:':'Clean round. Next one?'}</div>
+    </div>
+    <div id="rMissed"></div>
+    <button class="bigplay" id="rAgain">⚡ Another round</button>
+    <button class="chip" id="rDone" style="width:100%;padding:12px">Done</button>`;
+  const m=document.getElementById('rMissed');
+  m.innerHTML=round.missed.map(c=>lineHtml(c.target,c.user)).join('');
+  m.querySelectorAll('.lineRow').forEach(r=>{r.onclick=()=>speak(r.dataset.jp);});
+  document.getElementById('rAgain').onclick=()=>startRound(round.catIdx);
+  document.getElementById('rDone').onclick=leaveRound;
+}
+document.getElementById('roundBack').onclick=leaveRound;
 
 // ================= PLAYBACK =================
 function stopAll(){

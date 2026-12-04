@@ -14,6 +14,7 @@ A static app (`app/index.html` + `app/data.js`) with 30 dialogues in 7 categorie
 - Line format: Japanese (key phrases in pink `<b>`) / romaji / English translation
 - Tap any line → TTS playback; play whole dialogue; playback speeds 0.6× / 0.8× / 1×
 - **Recall mode**: blurs the user's lines (marked 私), user recalls aloud, tap to reveal + hear
+- **Quick round**: 5 random cards from a category or from everything — hear his line (text hidden) and answer, or get an English cue and ask; the answer unlocks 3 s later so you retrieve before you check
 - **A–B section loop**: select first/last line of a section, loop it
 - **Pause to repeat**: inter-line pause proportional to phrase length (shadowing drill)
 - Loop mode, mark-as-learned, romaji/translation toggles

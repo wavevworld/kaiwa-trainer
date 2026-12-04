@@ -28,6 +28,10 @@ Result: feels like a native app on the phone, works offline, progress persists. 
       against a cleared Safari history, a new device, or a change of domain).
       Since `BACKUP_VERSION` 3 the file carries the edits too, so it is now the only
       copy of anything written on the phone, not just a list of learned marks.
+- [x] Quick round: answer/ask cards built from the dialogues, shuffled, 5 per round, answer unlocked 3 s
+      after the prompt — retrieval before the reference (production effect, retrieval-practice studies)
+- [ ] Know / didn't-know results kept per line → spaced review in the quick round (FSRS-style)
+- [ ] Record your answer in the quick round and replay it next to the reference
 - [ ] Per-line "hard" flag → personal drill list
 - [ ] Optional furigana rendering above kanji (ruby tags) — the user reads some kanji but not all
 - [ ] More dialogues: remaining JLPT N5 test scenes (bag shop, copies for 45 students, summer vacation/Mt. Fuji, hospital room amenities, café after-meal drinks), port workday set (foreman, lunch break, coworkers)
